@@ -123,6 +123,37 @@ doesn't — so the from-scratch version is *provably* correct.
 
 ---
 
+## Scale to a larger corpus (on your laptop's GPU)
+
+The NumPy path (`09_train.py`) is for *understanding* — pure `float64` on the
+CPU, so it crawls once the text and vocabulary grow. To actually train on a real
+body of text, [`train_torch.py`](train_torch.py) trains the **same
+architecture** in PyTorch on Apple-Silicon's GPU (the **MPS** backend), which is
+10–100× faster. The from-scratch lesson is untouched.
+
+```sh
+# put any UTF-8 text in data/input.txt, then:
+python3 train_torch.py --data data/input.txt --max-vocab 8000 \
+    --block-size 128 --n-layer 4 --n-embd 256 --steps 5000
+python3 generate_torch.py --prompt "who is adam ?"
+```
+
+What makes it fit on a laptop:
+
+- **Apple GPU via MPS**, `float32`, with a warmup→cosine LR schedule and gradient
+  clipping. Auto-falls back to CUDA or CPU. (~30k tok/s and <400 MB on an M1.)
+- **Bounded vocabulary.** The word-level tokenizer ([`tokenizer.py`](tokenizer.py))
+  caps the vocab at `--max-vocab` most-frequent words and maps everything rarer —
+  and anything unseen at generation time — to a single `<unk>` token, so the
+  embedding table and output head stay small no matter how big the corpus is.
+- **A train/val split** with periodic validation loss and tokens/sec, plus one
+  self-contained `checkpoint_torch.pt` (weights + config + vocab) to sample from.
+
+The tiny `09`/`10` NumPy lesson and its strict word-level vocabulary still behave
+exactly as before — the larger-corpus tooling is purely additive.
+
+---
+
 ## Folder structure
 
 ```
@@ -142,7 +173,11 @@ tiny-gpt/
 ├── 07_attention.py         causal self-attention (tokens read the past)
 ├── 08_transformer.py       assemble the full GPT
 ├── 09_train.py             train on the corpus -> checkpoint.npz + checkpoint.json
-└── 10_generate.py          load the checkpoint, trace + generate the answer
+├── 10_generate.py          load the checkpoint, trace + generate the answer
+│
+├── train_torch.py          train the PyTorch GPT on a larger corpus (Apple GPU/MPS)
+├── generate_torch.py       sample from a train_torch.py checkpoint
+└── data/                   drop your own UTF-8 corpus here (.txt is git-ignored)
 ```
 
 ---
@@ -151,12 +186,15 @@ tiny-gpt/
 
 - **Python 3**
 - **numpy** — required for everything.
-- **torch** — needed only for [`gpt_torch.py`](gpt_torch.py) and
-  [`compare.py`](compare.py). Lessons 01–10 run without it.
+- **torch** — needed for [`gpt_torch.py`](gpt_torch.py), [`compare.py`](compare.py),
+  and the larger-corpus trainer ([`train_torch.py`](train_torch.py) /
+  [`generate_torch.py`](generate_torch.py)). Lessons 01–10 run without it. On
+  Apple Silicon the stock `pip install torch` already includes the MPS GPU
+  backend.
 
 ```sh
 pip install numpy        # required
-pip install torch        # optional, only for the PyTorch comparison
+pip install torch        # for the PyTorch comparison + larger-corpus training
 ```
 
 ---

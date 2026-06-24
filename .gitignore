@@ -6,3 +6,7 @@ venv/
 env/
 .DS_Store
 .ipynb_checkpoints/
+
+# larger-corpus training artifacts (regenerate with train_torch.py)
+checkpoint_torch.pt
+data/*.txt

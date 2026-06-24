@@ -83,6 +83,26 @@ class GPT(nn.Module):
         self.ln_f = nn.LayerNorm(cfg.n_embd)
         self.head = nn.Linear(cfg.n_embd, cfg.vocab_size, bias=False)
 
+        # GPT-2 weight initialization. PyTorch's defaults init embeddings with
+        # std~=1.0, which makes a deep model's activations explode and training
+        # diverge; GPT-2 uses std=0.02 everywhere, and scales the residual
+        # projections by 1/sqrt(2*n_layer) so the residual stream stays stable.
+        # (compare.py overwrites all of these with the NumPy model's weights, so
+        # this init does not affect the exact-equivalence check.)
+        self.apply(self._init_weights)
+        for name, p in self.named_parameters():
+            if name.endswith("c_proj.weight"):
+                nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * cfg.n_layer))
+
+    @staticmethod
+    def _init_weights(module):
+        if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
     def forward(self, idx, targets=None):
         B, T = idx.shape
         pos = torch.arange(T, device=idx.device)
